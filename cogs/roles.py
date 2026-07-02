@@ -21,6 +21,43 @@ from core.database import init_db
 
 _ADMIN = discord.Permissions(manage_roles=True)
 
+# Roles carrying any of these must never be self-assignable / auto-granted —
+# handing them out via a button would be privilege escalation.
+_ELEVATED = discord.Permissions(
+    administrator=True,
+    manage_guild=True,
+    manage_roles=True,
+    manage_channels=True,
+    manage_webhooks=True,
+    manage_messages=True,
+    kick_members=True,
+    ban_members=True,
+    moderate_members=True,
+    mention_everyone=True,
+)
+
+
+def _grantable_denial(role: discord.Role, actor: discord.Member) -> str | None:
+    """Why `role` must not be handed out automatically, or None if it's safe.
+
+    Guards both hierarchies (the bot's and the *acting admin's*) so a moderator
+    can't expose a role above their own, plus managed/@everyone/elevated roles.
+    """
+    if role.is_default():
+        return "@everyone can't be made assignable."
+    if role.managed:
+        return "That role is managed by an integration and can't be assigned."
+    if not role.is_assignable():
+        return "That role is above my highest role, so I can't assign it."
+    if actor.id != role.guild.owner_id and role >= actor.top_role:
+        return "That role is not below **your** highest role."
+    if role.permissions.value & _ELEVATED.value:
+        return (
+            "That role has moderation/management permissions — handing it out "
+            "via a button would be a security risk."
+        )
+    return None
+
 
 class SelfRoleButton(
     discord.ui.DynamicItem[discord.ui.Button],
@@ -60,6 +97,14 @@ class SelfRoleButton(
                 await member.remove_roles(role, reason="Self-role panel")
                 await interaction.response.send_message(f"Removed {role.mention}.", ephemeral=True)
             else:
+                # Re-validate at click time: the role's permissions or position may
+                # have changed since an admin added it to the panel.
+                if not role.is_assignable() or role.permissions.value & _ELEVATED.value:
+                    await interaction.response.send_message(
+                        "That role can't be self-assigned any more — ask an admin.",
+                        ephemeral=True,
+                    )
+                    return
                 await member.add_roles(role, reason="Self-role panel")
                 await interaction.response.send_message(f"Added {role.mention}.", ephemeral=True)
         except discord.Forbidden:
@@ -91,9 +136,15 @@ class Roles(commands.Cog):
     # ── Self-assign roles ─────────────────────────────────────
     @selfrole.command(name="add", description="Let members self-assign a role.")
     @app_commands.describe(role="The role", emoji="Optional button emoji")
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def selfrole_add(
         self, interaction: discord.Interaction, role: discord.Role, emoji: str | None = None
     ) -> None:
+        assert isinstance(interaction.user, discord.Member)
+        denial = _grantable_denial(role, interaction.user)
+        if denial is not None:
+            await interaction.response.send_message(denial, ephemeral=True)
+            return
         async with aiosqlite.connect(config.DB_PATH) as db:
             await db.execute(
                 "INSERT INTO self_roles (guild_id, role_id, emoji) VALUES (?,?,?) "
@@ -108,6 +159,7 @@ class Roles(commands.Cog):
 
     @selfrole.command(name="remove", description="Stop a role being self-assignable.")
     @app_commands.describe(role="The role")
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def selfrole_remove(self, interaction: discord.Interaction, role: discord.Role) -> None:
         async with aiosqlite.connect(config.DB_PATH) as db:
             cursor = await db.execute(
@@ -123,6 +175,7 @@ class Roles(commands.Cog):
         )
 
     @selfrole.command(name="panel", description="Post the self-assign role panel.")
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def selfrole_panel(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         assert guild is not None
@@ -155,12 +208,18 @@ class Roles(commands.Cog):
     # ── Level roles ───────────────────────────────────────────
     @levelrole.command(name="set", description="Grant a role when members reach a level.")
     @app_commands.describe(level="The level (1+)", role="The role to grant")
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def levelrole_set(
         self,
         interaction: discord.Interaction,
         level: app_commands.Range[int, 1, 1000],
         role: discord.Role,
     ) -> None:
+        assert isinstance(interaction.user, discord.Member)
+        denial = _grantable_denial(role, interaction.user)
+        if denial is not None:
+            await interaction.response.send_message(denial, ephemeral=True)
+            return
         async with aiosqlite.connect(config.DB_PATH) as db:
             await db.execute(
                 "INSERT INTO level_roles (guild_id, level, role_id) VALUES (?,?,?) "
@@ -174,6 +233,7 @@ class Roles(commands.Cog):
 
     @levelrole.command(name="remove", description="Remove a level→role mapping.")
     @app_commands.describe(level="The level to clear")
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def levelrole_remove(self, interaction: discord.Interaction, level: int) -> None:
         async with aiosqlite.connect(config.DB_PATH) as db:
             cursor = await db.execute(
@@ -186,6 +246,7 @@ class Roles(commands.Cog):
         )
 
     @levelrole.command(name="list", description="Show configured level roles.")
+    @app_commands.checks.has_permissions(manage_roles=True)
     async def levelrole_list(self, interaction: discord.Interaction) -> None:
         async with aiosqlite.connect(config.DB_PATH) as db:
             cursor = await db.execute(
@@ -212,7 +273,16 @@ class Roles(commands.Cog):
             )
             role_ids = [r[0] for r in await cursor.fetchall()]
         roles = [member.guild.get_role(rid) for rid in role_ids]
-        to_add = [r for r in roles if r is not None and r not in member.roles]
+        # Re-validate at grant time — a stored role may have gained elevated
+        # permissions or moved above the bot since it was configured.
+        to_add = [
+            r
+            for r in roles
+            if r is not None
+            and r not in member.roles
+            and r.is_assignable()
+            and not (r.permissions.value & _ELEVATED.value)
+        ]
         if to_add:
             with contextlib.suppress(discord.Forbidden):
                 await member.add_roles(*to_add, reason=f"Reached level {level}")

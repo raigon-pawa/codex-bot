@@ -94,6 +94,7 @@ class AutoMod(commands.Cog):
 
     # ── /logging ──────────────────────────────────────────────
     @logging.command(name="set", description="Send the moderation log to a channel.")
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(channel="The channel to post moderation events in")
     async def logging_set(
         self, interaction: discord.Interaction, channel: discord.TextChannel
@@ -118,6 +119,7 @@ class AutoMod(commands.Cog):
         )
 
     @logging.command(name="disable", description="Stop logging moderation events.")
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def logging_disable(self, interaction: discord.Interaction) -> None:
         async with aiosqlite.connect(config.DB_PATH) as db:
             await db.execute(
@@ -129,6 +131,7 @@ class AutoMod(commands.Cog):
         await interaction.response.send_message("Logging disabled.", ephemeral=True)
 
     @logging.command(name="status", description="Show the current mod-log channel.")
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def logging_status(self, interaction: discord.Interaction) -> None:
         channel_id = await self._log_channel_id(interaction.guild_id)  # type: ignore[arg-type]
         text = f"Logging to <#{channel_id}>." if channel_id else "Logging is disabled."
@@ -179,6 +182,7 @@ class AutoMod(commands.Cog):
 
     @automod.command(name="keyword", description="Block messages containing words/phrases.")
     @app_commands.describe(words="Comma-separated words or phrases to block (use * for wildcards)")
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.bot_has_permissions(manage_guild=True)
     async def automod_keyword(self, interaction: discord.Interaction, words: str) -> None:
         keywords = [w.strip()[:60] for w in words.split(",") if w.strip()][:100]
@@ -202,6 +206,7 @@ class AutoMod(commands.Cog):
     @app_commands.choices(
         preset=[app_commands.Choice(name=v, value=k) for k, v in _PRESETS.items()]
     )
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.bot_has_permissions(manage_guild=True)
     async def automod_preset(
         self, interaction: discord.Interaction, preset: app_commands.Choice[str]
@@ -219,6 +224,7 @@ class AutoMod(commands.Cog):
 
     @automod.command(name="mentions", description="Block messages with too many mentions.")
     @app_commands.describe(limit="Max user/role mentions allowed in one message (1-50)")
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.bot_has_permissions(manage_guild=True)
     async def automod_mentions(
         self, interaction: discord.Interaction, limit: app_commands.Range[int, 1, 50]
@@ -234,6 +240,7 @@ class AutoMod(commands.Cog):
         )
 
     @automod.command(name="list", description="List this server's AutoMod rules.")
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.bot_has_permissions(manage_guild=True)
     async def automod_list(self, interaction: discord.Interaction) -> None:
         rules = await interaction.guild.fetch_automod_rules()  # type: ignore[union-attr]
@@ -257,6 +264,7 @@ class AutoMod(commands.Cog):
 
     @automod.command(name="remove", description="Delete an AutoMod rule by its ID.")
     @app_commands.describe(rule_id="The rule ID (see /automod list)")
+    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.bot_has_permissions(manage_guild=True)
     async def automod_remove(self, interaction: discord.Interaction, rule_id: str) -> None:
         if not rule_id.isdigit():

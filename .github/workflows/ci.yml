@@ -1,5 +1,9 @@
 name: CI
 
+# Least privilege: CI only reads the repo (also applies to fork PRs).
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]

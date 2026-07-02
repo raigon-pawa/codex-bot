@@ -15,6 +15,9 @@ on:
   # Manual "Deploy now" button in the Actions tab (redeploy current main on demand).
   workflow_dispatch:
 
+# The deploy job never uses the GitHub token (plain git pull + docker build).
+permissions: {}
+
 # Never let two deploys rebuild the container at the same time.
 concurrency:
   group: deploy-nas

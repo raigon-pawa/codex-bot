@@ -107,6 +107,7 @@ class Settings(commands.Cog):
 
     @welcome.command(name="set", description="Send welcome/goodbye messages to a channel.")
     @app_commands.describe(channel="Where join/leave messages should post")
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def welcome_set(
         self, interaction: discord.Interaction, channel: discord.TextChannel
     ) -> None:
@@ -124,6 +125,7 @@ class Settings(commands.Cog):
         )
 
     @welcome.command(name="disable", description="Turn off welcome/goodbye messages.")
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def welcome_disable(self, interaction: discord.Interaction) -> None:
         await self._set_welcome(interaction.guild_id, 0)  # type: ignore[arg-type]
         await interaction.response.send_message(
@@ -131,6 +133,7 @@ class Settings(commands.Cog):
         )
 
     @welcome.command(name="status", description="Show the welcome-message setting.")
+    @app_commands.checks.has_permissions(manage_guild=True)
     async def welcome_status(self, interaction: discord.Interaction) -> None:
         async with aiosqlite.connect(config.DB_PATH) as db:
             cursor = await db.execute(
