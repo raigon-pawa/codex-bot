@@ -26,6 +26,7 @@ from core.database import init_db
 _DURATION_RE = re.compile(r"(\d+)\s*([smhd])", re.IGNORECASE)
 _UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 MAX_DURATION = 30 * 86400  # 30 days
+MAX_REMINDERS = 25  # pending reminders per user — bounds spam and DB growth
 
 
 def parse_duration(text: str) -> int | None:
@@ -157,9 +158,20 @@ class Study(commands.Cog):
             )
             return
         async with aiosqlite.connect(config.DB_PATH) as db:
+            cursor = await db.execute(
+                "SELECT COUNT(*) FROM reminders WHERE user_id=?", (interaction.user.id,)
+            )
+            (pending,) = await cursor.fetchone()  # type: ignore[misc]
+            if pending >= MAX_REMINDERS:
+                await interaction.response.send_message(
+                    f"You already have {MAX_REMINDERS} pending reminders — cancel one "
+                    "with `/reminders` first.",
+                    ephemeral=True,
+                )
+                return
             await db.execute(
                 "INSERT INTO reminders (user_id, channel_id, remind_at, message) VALUES (?,?,?,?)",
-                (interaction.user.id, interaction.channel_id, time.time() + seconds, text),
+                (interaction.user.id, interaction.channel_id, time.time() + seconds, text[:500]),
             )
             await db.commit()
         due = discord.utils.utcnow() + datetime.timedelta(seconds=seconds)
@@ -202,7 +214,17 @@ class Study(commands.Cog):
                 channel = self.bot.get_channel(channel_id)
                 if isinstance(channel, discord.abc.Messageable):
                     with contextlib.suppress(discord.HTTPException):
-                        await channel.send(f"<@{user_id}> ⏰ Reminder: {message}")
+                        # The text is user-controlled and replayed by the bot, so
+                        # only ever ping the reminder's owner — never mentions
+                        # smuggled into the message body.
+                        await channel.send(
+                            f"<@{user_id}> ⏰ Reminder: {message}",
+                            allowed_mentions=discord.AllowedMentions(
+                                everyone=False,
+                                roles=False,
+                                users=[discord.Object(id=user_id)],
+                            ),
+                        )
                 await db.execute("DELETE FROM reminders WHERE id=?", (rid,))
             await db.commit()
 

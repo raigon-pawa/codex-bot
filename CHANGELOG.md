@@ -6,6 +6,28 @@ All notable changes to Codex are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+- **Role privilege escalation closed** — `/selfrole add` and `/levelrole set` now
+  reject roles that are above the acting admin's or the bot's highest role,
+  managed/integration roles, @everyone, and any role carrying moderation or
+  management permissions. The panel button and the level-up auto-grant re-validate
+  at grant time, so a role edited *after* being configured can't sneak through.
+- **SSRF in `/music play` blocked** — URLs that only yt-dlp's Generic extractor
+  would handle (direct file links, LAN/internal addresses) are rejected *before*
+  any network I/O. Previously the bot would fetch arbitrary URLs — including
+  internal ones — from the host it runs on.
+- **Server-side permission enforcement** — `/selfrole`, `/levelrole`, `/automod`,
+  `/logging`, and `/welcome` subcommands now check the caller's permissions in
+  code (`has_permissions`), not just via `default_permissions`, which is only a
+  UI default that server admins can override per-command.
+- **Reminder ping abuse closed** — delivered reminders now only ever ping the
+  reminder's owner (mentions smuggled into the text no longer fire), reminder
+  text is capped at 500 chars, and each user is limited to 25 pending reminders.
+- **CI/deploy workflows** now declare least-privilege `permissions` (CI:
+  `contents: read`; deploy: none).
+- Known, upstream-blocked: PyNaCl 1.5.0 has CVE-2025-69277 (fixed in 1.6.2), but
+  discord.py 2.7.1 pins `PyNaCl<1.6`; bump when discord.py relaxes the pin.
+
 ## [1.1.0] — 2026-07-02
 
 Post-1.0 polish and hardening: per-server settings, a full music control panel

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 from collections import deque
 from dataclasses import dataclass, field
@@ -44,6 +45,21 @@ FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
     "options": "-vn",
 }
+
+
+class UnsupportedSourceError(Exception):
+    """URL that only yt-dlp's Generic extractor would handle (direct/arbitrary link)."""
+
+
+@functools.cache
+def _real_extractors() -> tuple:
+    """Every yt-dlp extractor except Generic, for pre-flight URL matching."""
+    return tuple(ie for ie in yt_dlp.extractor.gen_extractor_classes() if ie.ie_key() != "Generic")
+
+
+def _is_supported_url(url: str) -> bool:
+    return any(ie.suitable(url) for ie in _real_extractors())
+
 
 IDLE_TIMEOUT = 180  # seconds to linger while idle or alone before disconnecting
 SEEKBAR_INTERVAL = 12  # seconds between live progress-bar edits
@@ -237,6 +253,12 @@ class Music(commands.Cog):
         loop = asyncio.get_running_loop()
 
         def extract() -> dict:
+            # SSRF guard: a URL no real extractor recognises would fall through to
+            # yt-dlp's Generic extractor, which fetches ANY address — including
+            # LAN/internal ones from the host running the bot. Reject it before
+            # any network I/O happens. (Non-URL text safely becomes a ytsearch.)
+            if "://" in query and not _is_supported_url(query):
+                raise UnsupportedSourceError(query)
             with yt_dlp.YoutubeDL(YDL_OPTIONS) as ydl:
                 info = ydl.extract_info(query, download=False)
             if info and "entries" in info:  # search / playlist → first hit
@@ -515,6 +537,13 @@ class Music(commands.Cog):
 
         try:
             track = await self._resolve(query, user.id)
+        except UnsupportedSourceError:
+            await interaction.followup.send(
+                "Direct file links aren't supported — use a link from a known site "
+                "(YouTube, SoundCloud, …) or just type a search.",
+                ephemeral=True,
+            )
+            return
         except Exception as exc:
             log.warning("Resolve failed for %r: %s", query, exc)
             await interaction.followup.send(
