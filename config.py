@@ -43,6 +43,8 @@ AI_MAX_TOKENS: int = int(os.getenv("AI_MAX_TOKENS", "1024"))
 # Prefer BOT_PREFIX: the bare `PREFIX` name collides with a common *system* env
 # var (build tools, Termux, conda set it). PREFIX is still read for back-compat.
 PREFIX: str = os.getenv("BOT_PREFIX") or os.getenv("PREFIX") or "!"
+# Extra owner user IDs for owner-only commands. Optional: when empty, discord.py
+# auto-detects the application owner, so owner commands still work in production.
 OWNER_IDS: set[int] = {int(x) for x in os.getenv("OWNER_IDS", "").split(",") if x.strip()}
 DB_PATH: str = os.getenv("DB_PATH", "data/codex.db")
 # Heartbeat file the bot touches while connected; the Docker healthcheck reads
