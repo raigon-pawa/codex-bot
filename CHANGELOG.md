@@ -6,6 +6,13 @@ All notable changes to Codex are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+- **`/premium skus` unusable without `OWNER_IDS`** — it checked the raw env set,
+  so on a production `.env` with `OWNER_IDS` unset it denied everyone, including
+  the real owner. It now uses the same `is_owner` gate as `!sync`, which
+  auto-detects the application owner from Discord; `OWNER_IDS` remains an
+  optional way to add extra owners. Docs clarified.
+
 ### Security
 - **Role privilege escalation closed** — `/selfrole add` and `/levelrole set` now
   reject roles that are above the acting admin's or the bot's highest role,

@@ -203,7 +203,8 @@ the payment, so there's no billing code on our side. To turn it on:
 1. **Developer Portal → Monetization** — complete the eligibility steps and create
    a **subscription SKU**. (Monetization has requirements; the cog runs fine
    unconfigured until you're approved.)
-2. Run **`/premium skus`** (owner-only — set `OWNER_IDS` first) to read the SKU's ID.
+2. Run **`/premium skus`** (owner-only; the app owner is detected automatically —
+   `OWNER_IDS` in `.env` is only for adding extra owners) to read the SKU's ID.
 3. Put it in **`PREMIUM_SKU_ID`** (`.env`) and restart. `/premium status` and the
    native upgrade button now reflect real subscriptions.
 

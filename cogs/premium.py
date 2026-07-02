@@ -115,10 +115,11 @@ class Premium(commands.Cog):
 
     @premium.command(name="skus", description="(Owner) List this app's SKUs and their IDs.")
     async def skus(self, interaction: discord.Interaction) -> None:
-        if interaction.user.id not in config.OWNER_IDS:
+        # is_owner covers the application owner automatically (fetched from
+        # Discord) plus anyone added via OWNER_IDS — same gate as `!sync`.
+        if not await self.bot.is_owner(interaction.user):
             await interaction.response.send_message(
-                "This is an owner-only command. Set `OWNER_IDS` in `.env` to use it.",
-                ephemeral=True,
+                "This is an owner-only command.", ephemeral=True
             )
             return
         await interaction.response.defer(ephemeral=True)
