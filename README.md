@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/logo.svg" width="128" alt="codex-bot logo">
+</p>
+
 # Codex
 
 Codex is a modular Discord bot designed for university groups, gaming friends, and casual
